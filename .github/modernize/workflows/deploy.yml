@@ -1,0 +1,42 @@
+name: Deploy Backend
+on:
+  push:
+    branch: [ main ]
+jobs:
+  build:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout the code
+              uses: actions/checkout@v2
+
+            - name: Docker login
+              uses: docker/login-action@v2
+              with:
+                username: ${{ secrets.DOCKERHUB_USERNAME }}
+                password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+            - name: Build and Push
+              uses: docker/build-push-action@v4
+              with:
+                context: .
+                file: Dockerfile
+                push: true
+                tags: krisharma955/career-os:${{ github.sha }}
+
+            - name: Deploy to AWS EC2
+              uses: appleboy/ssh-action@v1.2.0
+              with:
+                host: ${{ secrets.EC2_IP }}
+                username: ubuntu
+                key: ${{ secrets.SSH_PRIVATE_KEY }}
+                script: |
+                    docker pull krisharma955/career-os:${{ github.sha }}
+                    
+                    docker rm -f career_os || true
+
+                    docker run -d \
+                    --name career_os \
+                    --restart unless-stopped \
+                    -p 8080:8080 \
+                    --env-file /home/ubuntu/.env \
+                    krisharma955/career-os:${{ github.sha }}
